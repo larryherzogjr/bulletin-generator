@@ -79,6 +79,96 @@ The version constraints validated by CI are applied automatically through
 `requirements-dev.txt`. Do not install unconstrained dependencies in the
 production virtual environment.
 
+## Deliver Grace PowerPoint to the Windows display PC
+
+### On Windows and the network
+
+1. Connect the display PC by Ethernet and reserve its IPv4 address in DHCP
+   using the Ethernet adapter's MAC address. `Get-NetAdapter -Physical` in
+   PowerShell lists the physical adapters and their MAC addresses.
+2. While signed in as the account that runs the slideshow, create a folder
+   named **Grace Slides** on its Desktop. Share that folder as `GraceSlides`
+   under **Properties → Sharing → Advanced Sharing**. Use the folder from
+   that account's visible Desktop if Windows redirects Desktop into OneDrive.
+3. Create a password-protected local standard account named `bulletin_push`.
+   Under **Advanced Sharing → Permissions**, grant `bulletin_push` **Change**
+   and **Read**, and remove the default **Everyone** entry on this share.
+   Under **Properties → Security**, grant `bulletin_push` **Modify** on the
+   folder. Use `DISPLAY-PC\bulletin_push` with the actual computer name when
+   Windows asks you to select the account. Keep password-protected sharing on.
+4. On the trusted Windows network profile, allow inbound TCP 445 from the
+   Linux VM's source IP in Windows Defender Firewall. Verify the VM has a route
+   to the display PC. If the PC is at a different site, use a private route
+   such as a site-to-site VPN and keep TCP 445 off the public internet.
+
+### On the Linux VM
+
+Install `smbclient` and create a credentials file outside the checkout,
+readable by the `bulletin` service group. The `install` command below is for
+initial creation. Use `sudoedit` directly when rotating an existing password.
+
+```sh
+sudo apt install -y smbclient
+sudo install -m 0640 -o root -g bulletin /dev/null /etc/bulletin-display.smb
+sudoedit /etc/bulletin-display.smb
+```
+
+Use the PC's actual Windows computer name for `domain` and the local account's
+password for `password`.
+
+```ini
+username = bulletin_push
+password = replace-with-the-local-account-password
+domain = DISPLAY-PC
+```
+
+With the PC awake, replace `192.168.1.50` with its reservation and verify the
+service account can connect.
+
+```sh
+sudo -u bulletin smbclient //192.168.1.50/GraceSlides -p 445 \
+    -A /etc/bulletin-display.smb -c ls
+```
+
+Add these settings to `/etc/bulletin-generator.env`, preserving any existing
+settings. Create it with root-only permissions (`0600`) if needed.
+
+```ini
+BULLETIN_DISPLAY_IP=192.168.1.50
+BULLETIN_DISPLAY_SHARE=GraceSlides
+BULLETIN_DISPLAY_AUTH_FILE=/etc/bulletin-display.smb
+```
+
+Restart with `sudo systemctl restart bulletin`. Open **Preview & download**
+for a saved week, select **Send to display PC**, and open the resulting PPTX
+from **Desktop → Grace Slides**. Sending the same filename again replaces the
+previous copy. Close that deck in PowerPoint if Windows is holding it open.
+The button is available to users who can reach this trusted-network app once
+`BULLETIN_DISPLAY_IP` is configured.
+
+### Optional wake-on-LAN
+
+1. Run `powercfg /a` on the PC to identify the available sleep modes. For a
+   traditional S3 sleep PC, enable wake-on-LAN in BIOS/UEFI and enable
+   **Wake on Magic Packet** and **Allow this device to wake the computer**
+   in the Ethernet adapter settings if exposed. For Modern Standby, follow
+   the manufacturer's guidance for that model. Test using **Sleep** first.
+   [Microsoft Windows power states](https://learn.microsoft.com/en-us/windows/win32/power/system-power-states#wake-on-lan-behavior)
+2. Add both settings to `/etc/bulletin-generator.env` and restart the service.
+   Use the Ethernet MAC and the actual IPv4 broadcast address of the display
+   subnet. The example assumes a `/24` network. The VM needs to be able to send
+   a UDP 9 broadcast onto that LAN. A routed VPN may allow SMB while requiring
+   a separate wake relay on the display LAN.
+
+   ```ini
+   BULLETIN_DISPLAY_MAC=00:11:22:33:44:55
+   BULLETIN_DISPLAY_BROADCAST=192.168.1.255
+   ```
+
+3. Put the PC to sleep and send the deck again. The app tries the magic packet
+   when TCP 445 is unreachable and waits about 25 seconds for it to respond.
+   If it fails, wake the PC manually and confirm the awake transfer first.
+
 ## Database and initial data
 
 `BULLETIN_DB` points to `/var/lib/bulletin/bulletin.sqlite3`, outside the Git

@@ -11,6 +11,7 @@ Routes
   POST /weeks/<id>            save the form (JSON body)      -> JSON {ok, id}
   POST /api/esv/passages      transient official ESV lookup  -> JSON passages
   GET  /weeks/<id>/generate   the download screen (three PDFs + Grace PowerPoint)
+  POST /weeks/<id>/generate   send the Grace PowerPoint to the display PC
   GET  /weeks/<id>/bulletin.pdf   [?dl=1 -> attachment]
   GET  /weeks/<id>/insert.pdf     [?dl=1 -> attachment]
   GET  /weeks/<id>/large-print.pdf [?dl=1 -> attachment]
@@ -25,7 +26,8 @@ Download policy: the secretary downloads the three PDFs separately (no
 bundle, since they print on different paper/settings).
 Plain PDF routes render inline for quick preview; add ``?dl=1`` to force a
 download with a friendly, week-stamped filename.
-The Grace presentation is always downloaded as an editable PowerPoint file.
+The Grace presentation is available as an editable PowerPoint download or via
+an optional Windows display PC share.
 """
 
 from __future__ import annotations
@@ -42,6 +44,12 @@ from flask import (
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 import db
+from display_delivery import (
+    DisplayDeliveryError,
+    display_is_enabled,
+    load_display_target,
+    send_to_display,
+)
 from esv import (
     ESVError,
     esv_is_configured,
@@ -190,16 +198,19 @@ def _pdf_response(pdf: bytes, kind: str, label: str) -> Response:
     )
 
 
+def _pptx_filename(label: str, slug_limit: int | None = None) -> str:
+    slug = _slug(label)[:slug_limit].rstrip("-")
+    return f"grace-presentation-{slug}.pptx" if slug else "grace-presentation.pptx"
+
+
 def _pptx_response(pptx: bytes, label: str) -> Response:
-    slug = _slug(label)
-    filename = f"grace-presentation-{slug}.pptx" if slug else "grace-presentation.pptx"
     return Response(
         pptx,
         mimetype=(
             "application/vnd.openxmlformats-officedocument."
             "presentationml.presentation"
         ),
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{_pptx_filename(label)}"'},
     )
 
 
@@ -378,14 +389,29 @@ def esv_passages():
     )
 
 
-@app.route("/weeks/<int:week_id>/generate")
+@app.route("/weeks/<int:week_id>/generate", methods=["GET", "POST"])
 def generate(week_id: int):
+    display_enabled = display_is_enabled()
+    if request.method == "POST" and not display_enabled:
+        abort(404)
     conn = db.get_connection()
     try:
         week = _get_week_or_404(conn, week_id)
     finally:
         conn.close()
-    return render_template("generate.html", week=week)
+    if request.method == "POST":
+        filename = _pptx_filename(week["label"], slug_limit=120)
+        try:
+            target = load_display_target()
+            send_to_display(target, _render_week_presentation(week), filename)
+        except DisplayDeliveryError as exc:
+            return render_template(
+                "generate.html", week=week, display_enabled=True, delivery_error=str(exc)
+            ), 502
+        return render_template(
+            "generate.html", week=week, display_enabled=True, delivered_filename=filename
+        )
+    return render_template("generate.html", week=week, display_enabled=display_enabled)
 
 
 @app.route("/weeks/<int:week_id>/bulletin.pdf")
@@ -428,6 +454,10 @@ def large_print_pdf(week_id: int):
     return _pdf_response(pdf, "large-print-booklet", week["label"])
 
 
+def _render_week_presentation(week: dict) -> bytes:
+    return render_grace_presentation(hydrate_esv_scripture(week["data"]))
+
+
 @app.route("/weeks/<int:week_id>/grace-presentation.pptx")
 def grace_presentation(week_id: int):
     conn = db.get_connection()
@@ -435,9 +465,7 @@ def grace_presentation(week_id: int):
         week = _get_week_or_404(conn, week_id)
     finally:
         conn.close()
-    data = hydrate_esv_scripture(week["data"])
-    pptx = render_grace_presentation(data)
-    return _pptx_response(pptx, week["label"])
+    return _pptx_response(_render_week_presentation(week), week["label"])
 
 
 if __name__ == "__main__":

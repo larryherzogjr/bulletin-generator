@@ -9,6 +9,7 @@ from pypdf import PdfReader
 import app as app_module
 import db
 import esv
+from display_delivery import DisplayDeliveryError
 from render import PDFLayoutError
 from presentation import PresentationGenerationError
 from esv import ESVConfigurationError, ESVPassage
@@ -280,6 +281,56 @@ def test_grace_powerpoint_download_headers(client, monkeypatch):
     )
     assert response.headers["Content-Disposition"].startswith("attachment;")
     assert "grace-presentation-trinity-sunday" in response.headers["Content-Disposition"]
+
+
+def test_display_delivery_is_opt_in(client, monkeypatch):
+    monkeypatch.delenv("BULLETIN_DISPLAY_IP", raising=False)
+    week_id = _seed(client)
+    url = f"/weeks/{week_id}/generate"
+    assert b"Send to display PC" not in client.get(url).data
+    assert client.post(url).status_code == 404
+
+
+def test_display_delivery_uses_saved_week_and_rejects_cross_site_posts(client, monkeypatch):
+    week_id = _seed(client)
+    monkeypatch.setenv("BULLETIN_DISPLAY_IP", "192.0.2.10")
+    monkeypatch.setenv("BULLETIN_DISPLAY_AUTH_FILE", "/etc/test-display.smb")
+    monkeypatch.setenv("BULLETIN_DISPLAY_MAC", "")
+    monkeypatch.setenv("BULLETIN_DISPLAY_BROADCAST", "")
+    monkeypatch.setattr(app_module, "render_grace_presentation", lambda _data: b"pptx")
+    deliveries = []
+    monkeypatch.setattr(app_module, "send_to_display", lambda *args: deliveries.append(args))
+    url = f"/bulletin/weeks/{week_id}/generate"
+
+    page = client.get(url)
+    assert b"Send to display PC" in page.data
+    assert f'action="{url}"'.encode() in page.data
+    assert client.post(url, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert deliveries == []
+
+    response = client.post(url)
+    assert response.status_code == 200
+    assert b"to the display PC" in response.data
+    [(target, pptx, filename)] = deliveries
+    assert target.ip == "192.0.2.10"
+    assert pptx == b"pptx"
+    assert filename == "grace-presentation-trinity-sunday-may-31-2026.pptx"
+
+
+def test_display_delivery_error_keeps_download_available(client, monkeypatch):
+    week_id = _seed(client)
+    monkeypatch.setenv("BULLETIN_DISPLAY_IP", "192.0.2.10")
+    monkeypatch.setattr(app_module, "load_display_target", lambda: None)
+    monkeypatch.setattr(app_module, "render_grace_presentation", lambda _data: b"pptx")
+
+    def fail(*_args):
+        raise DisplayDeliveryError("The display share is unreachable.")
+
+    monkeypatch.setattr(app_module, "send_to_display", fail)
+    response = client.post(f"/weeks/{week_id}/generate")
+    assert response.status_code == 502
+    assert b"The display share is unreachable." in response.data
+    assert b"Download Grace PowerPoint" in response.data
 
 
 def test_powerpoint_generation_error_is_actionable(client, monkeypatch):
