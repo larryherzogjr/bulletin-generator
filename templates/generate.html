@@ -69,16 +69,21 @@
       <p class="spec muted">Includes the selected creed, Grace hymns, scripture text, baptism, and Holy Communion when applicable.</p>
       <div class="gen-actions">
         <a class="btn primary" href="{{ url_for('grace_presentation', week_id=week.id) }}">Download Grace PowerPoint</a>
-        {% if display_enabled %}
-        <form method="post" action="{{ url_for('generate', week_id=week.id) }}">
-          <button class="btn" type="submit">Send to display PC</button>
-        </form>
-        {% endif %}
       </div>
+      {% if display_enabled %}
+      <details class="display-send"{% if delivery_error %} open{% endif %}>
+        <summary class="btn">Send to display PC</summary>
+        <form method="post" action="{{ url_for('generate', week_id=week.id) }}">
+          <label for="display-filename">PowerPoint filename</label>
+          <input id="display-filename" name="filename" type="text" value="{{ display_filename }}"
+                 maxlength="{{ max_filename_length }}" required>
+          <button class="btn primary" type="submit">Send PowerPoint</button>
+          {% if delivery_error %}<p role="alert">{{ delivery_error }}</p>{% endif %}
+        </form>
+      </details>
+      {% endif %}
       {% if delivered_filename %}
       <p role="status">Sent <strong>{{ delivered_filename }}</strong> to the display PC.</p>
-      {% elif delivery_error %}
-      <p role="alert">{{ delivery_error }}</p>
       {% endif %}
     </section>
   </div>

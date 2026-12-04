@@ -305,7 +305,10 @@ def test_display_delivery_uses_saved_week_and_rejects_cross_site_posts(client, m
     page = client.get(url)
     assert b"Send to display PC" in page.data
     assert f'action="{url}"'.encode() in page.data
+    assert b'name="filename"' in page.data
+    assert b'value="grace-presentation-trinity-sunday-may-31-2026.pptx"' in page.data
     assert client.post(url, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post(url, data={"filename": "../escape.pptx"}).status_code == 400
     assert deliveries == []
 
     response = client.post(url)
@@ -315,6 +318,10 @@ def test_display_delivery_uses_saved_week_and_rejects_cross_site_posts(client, m
     assert target.ip == "192.0.2.10"
     assert pptx == b"pptx"
     assert filename == "grace-presentation-trinity-sunday-may-31-2026.pptx"
+    custom = client.post(url, data={"filename": "Sunday's slides"})
+    assert custom.status_code == 200
+    assert b"Sunday&#39;s slides.pptx" in custom.data
+    assert deliveries[-1][2] == "Sunday's slides.pptx"
 
 
 def test_display_delivery_error_keeps_download_available(client, monkeypatch):

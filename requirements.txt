@@ -4,3 +4,4 @@ Flask>=3.0
 WeasyPrint>=60
 gunicorn>=21.0
 pypdf>=6.14
+smbprotocol>=1.17

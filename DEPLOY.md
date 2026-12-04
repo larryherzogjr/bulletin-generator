@@ -103,9 +103,11 @@ production virtual environment.
 
 ### On the Linux VM
 
-Install `smbclient` and create a credentials file outside the checkout,
-readable by the `bulletin` service group. The `install` command below is for
-initial creation. Use `sudoedit` directly when rotating an existing password.
+Create a credentials file outside the checkout, readable by the `bulletin`
+service group. The application uses the signed SMB client from its Python
+requirements. Install the `smbclient` command if you want to run the manual
+connectivity check below. The `install` command is for initial creation.
+Use `sudoedit` directly when rotating an existing password.
 
 ```sh
 sudo apt install -y smbclient
@@ -140,9 +142,11 @@ BULLETIN_DISPLAY_AUTH_FILE=/etc/bulletin-display.smb
 ```
 
 Restart with `sudo systemctl restart bulletin`. Open **Preview & download**
-for a saved week, select **Send to display PC**, and open the resulting PPTX
-from **Desktop → Grace Slides**. Sending the same filename again replaces the
-previous copy. Close that deck in PowerPoint if Windows is holding it open.
+for a saved week and select **Send to display PC**. Keep or edit the suggested
+filename, then select **Send PowerPoint**. Open the deck from **Desktop → Grace
+Slides**. The send moves previous PowerPoint files into `OLD-SLIDES` and keeps
+each archived copy if names collide. Close any open decks in the folder before
+sending so Windows can move them.
 The button is available to users who can reach this trusted-network app once
 `BULLETIN_DISPLAY_IP` is configured.
 

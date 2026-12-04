@@ -46,6 +46,8 @@ from werkzeug.middleware.dispatcher import DispatcherMiddleware
 import db
 from display_delivery import (
     DisplayDeliveryError,
+    MAX_FILENAME_LENGTH,
+    display_filename,
     display_is_enabled,
     load_display_target,
     send_to_display,
@@ -399,19 +401,26 @@ def generate(week_id: int):
         week = _get_week_or_404(conn, week_id)
     finally:
         conn.close()
+    default_filename = _pptx_filename(
+        week["label"], slug_limit=MAX_FILENAME_LENGTH - len("grace-presentation-.pptx")
+    )
+    filename = request.form.get("filename", default_filename)
+    page = dict(
+        week=week, display_enabled=display_enabled, display_filename=filename,
+        max_filename_length=MAX_FILENAME_LENGTH,
+    )
     if request.method == "POST":
-        filename = _pptx_filename(week["label"], slug_limit=120)
+        try:
+            filename = display_filename(filename)
+        except ValueError as exc:
+            return render_template("generate.html", **page, delivery_error=str(exc)), 400
         try:
             target = load_display_target()
             send_to_display(target, _render_week_presentation(week), filename)
         except DisplayDeliveryError as exc:
-            return render_template(
-                "generate.html", week=week, display_enabled=True, delivery_error=str(exc)
-            ), 502
-        return render_template(
-            "generate.html", week=week, display_enabled=True, delivered_filename=filename
-        )
-    return render_template("generate.html", week=week, display_enabled=display_enabled)
+            return render_template("generate.html", **page, delivery_error=str(exc)), 502
+        page.update(delivered_filename=filename, display_filename=default_filename)
+    return render_template("generate.html", **page)
 
 
 @app.route("/weeks/<int:week_id>/bulletin.pdf")

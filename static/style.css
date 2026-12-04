@@ -231,6 +231,9 @@ details[open] summary::before { content: "▾ "; }
 .gen-card .spec { margin: .2rem 0; font-size: .9rem; }
 .gen-card .spec.muted { color: var(--muted); }
 .gen-actions { display: flex; gap: .5rem; margin-top: 1rem; }
+.display-send { margin-top: .75rem; }
+.display-send form { display: block; margin-top: .75rem; }
+.display-send input { display: block; width: 100%; margin: .25rem 0 .6rem; padding: .45rem .6rem; }
 .duplex-callout {
   background: #fff7e0; border: 1px solid #e6c34a; border-radius: 6px;
   padding: .7rem .8rem; margin: .8rem 0 0; font-size: .88rem; line-height: 1.4;
