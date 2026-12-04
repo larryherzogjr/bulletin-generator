@@ -328,49 +328,10 @@ def test_lesson_heading_rules_cover_all_four_categories():
     ]
 
 
-def test_long_hymn_stanzas_are_split_without_losing_text():
-    stanza = "\n".join(
-        f"{line} This is a deliberately long hymn line for projection."
-        for line in range(1, 13)
-    )
+def _hymn_slides(hymn):
     script = (
-        'import { hymnSlideFontSize, splitHymnSlideTexts } '
-        'from "./scripts/generate_grace_presentation.mjs";'
-        f"const chunks = splitHymnSlideTexts({json.dumps(stanza)});"
-        "console.log(JSON.stringify({ chunks, sizes: chunks.map(text => hymnSlideFontSize(text)) }));"
-    )
-    result = subprocess.run(
-        [shutil.which("node"), "--input-type=module", "-e", script],
-        cwd=BASE_DIR,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    output = json.loads(result.stdout)
-    chunks = output["chunks"]
-
-    assert len(chunks) > 1
-    assert all(len(chunk) <= 650 for chunk in chunks)
-    assert all(size >= 26 for size in output["sizes"])
-    assert " ".join("\n".join(chunks).split()) == " ".join(stanza.split())
-
-
-@pytest.mark.parametrize(
-    ("text", "expected_size"),
-    [
-        ("\n".join(["A short hymn line."] * 9), 46),
-        ("\n".join(["A short hymn line."] * 10), 42),
-        ("\n".join(["A long hymn line with many words that must wrap across the slide."] * 8), 26),
-        ("\n".join(["i" * 40] * 4), 64),
-        ("\n".join(["W" * 40] * 4), 35),
-    ],
-)
-def test_hymn_font_uses_the_largest_size_that_fits_wrapped_lines(text, expected_size):
-    script = (
-        'import { hymnSlideFontSize } '
-        'from "./scripts/generate_grace_presentation.mjs";'
-        f"console.log(hymnSlideFontSize({json.dumps(text)}));"
+        'import { hymnSlides } from "./scripts/generate_grace_presentation.mjs";'
+        f"console.log(JSON.stringify(hymnSlides({json.dumps(hymn)})));"
     )
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module", "-e", script],
@@ -379,160 +340,110 @@ def test_hymn_font_uses_the_largest_size_that_fits_wrapped_lines(text, expected_
         capture_output=True,
         check=True,
     )
-    assert int(result.stdout) == expected_size
+    return json.loads(result.stdout)
 
 
-def test_readable_hymn_stanza_stays_on_one_slide():
-    stanza = "\n".join(
+@pytest.mark.parametrize(
+    ("text", "expected_size"),
+    [
+        ("\n".join(["A short hymn line."] * 9), 40),
+        ("\n".join(["A short hymn line."] * 10), 40),
+        ("\n".join(["A long hymn line with many words that must wrap across the slide."] * 8), 26),
+        ("\n".join(["i" * 40] * 4), 40),
+        ("\n".join(["W" * 40] * 4), 35),
+    ],
+)
+def test_hymn_font_is_capped_at_40_and_reduced_only_when_needed(text, expected_size):
+    assert _hymn_slides(text) == [{"text": text, "fontSize": expected_size}]
+
+
+def test_dense_verse_stays_on_one_slide_and_short_verse_keeps_40_points():
+    dense = "\n".join(
         ["1 A readable hymn line."]
         + [f"Another readable hymn line {line}." for line in range(2, 17)]
     )
-    script = (
-        'import { hymnSlideFontSize, splitHymnSlideTexts } '
-        'from "./scripts/generate_grace_presentation.mjs";'
-        f"const slides = splitHymnSlideTexts({json.dumps(stanza)});"
-        "console.log(JSON.stringify({ slides, sizes: slides.map(text => hymnSlideFontSize(text)) }));"
-    )
-    result = subprocess.run(
-        [shutil.which("node"), "--input-type=module", "-e", script],
-        cwd=BASE_DIR,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    output = json.loads(result.stdout)
-
-    assert output["slides"] == [stanza]
-    assert output["sizes"] == [26]
+    short = "2 A short hymn line.\nOne more line."
+    assert _hymn_slides(f"{dense}\n\n{short}") == [
+        {"text": dense, "fontSize": 26},
+        {"text": short, "fontSize": 40},
+    ]
 
 
-def test_hymn_split_rebalances_a_single_line_continuation():
-    stanza = "\n".join(f"Line {line}" for line in range(1, 11))
-    script = (
-        'import { splitHymnSlideTexts } from "./scripts/generate_grace_presentation.mjs";'
-        f"console.log(JSON.stringify(splitHymnSlideTexts({json.dumps(stanza)}, 240, 9)));"
+def test_hymn_refrain_too_long_for_one_slide_continues_at_40_points():
+    verse = "1 A short verse."
+    refrain = "\n".join(
+        ["Refrain:"] + [f"Refrain line {line}." for line in range(1, 13)]
     )
-    result = subprocess.run(
-        [shutil.which("node"), "--input-type=module", "-e", script],
-        cwd=BASE_DIR,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    chunks = json.loads(result.stdout)
-
-    assert [len(chunk.splitlines()) for chunk in chunks] == [8, 2]
-    assert " ".join("\n".join(chunks).split()) == " ".join(stanza.split())
+    slides = _hymn_slides(f"{verse}\n\n{refrain}")
+    assert slides[0] == {"text": verse, "fontSize": 40}
+    assert len(slides) == 3
+    assert all(slide["fontSize"] == 40 for slide in slides)
+    assert "\n".join(slide["text"] for slide in slides[1:]) == refrain
 
 
 def test_have_thine_own_way_keeps_each_eight_line_verse_on_one_slide():
+    library = json.loads((BASE_DIR / "static/data/ambassador_hymns.json").read_text())
+    slides = _hymn_slides(library["460"])
+    assert len(slides) == 4
+    assert all(len(slide["text"].splitlines()) == 8 for slide in slides)
+    assert all(slide["fontSize"] == 40 for slide in slides)
+    assert slides[1]["text"].endswith("As in Thy presence\nHumbly I bow.")
+    assert slides[2]["text"].endswith("Touch me and heal me,\nSavior divine!")
+
+
+def test_every_ambassador_refrain_is_repeated_after_each_verse():
     script = """
 import fs from "node:fs";
-import { hymnSlideFontSize, splitHymnSlideTexts } from "./scripts/generate_grace_presentation.mjs";
-const library = JSON.parse(fs.readFileSync("static/data/ambassador_hymns.json", "utf8"));
-const slides = splitHymnSlideTexts(library["460"]);
-console.log(JSON.stringify({ slides, sizes: slides.map(text => hymnSlideFontSize(text)) }));
-"""
-    result = subprocess.run(
-        [shutil.which("node"), "--input-type=module", "-e", script],
-        cwd=BASE_DIR,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    output = json.loads(result.stdout)
-
-    assert len(output["slides"]) == 4
-    assert all(len(slide.splitlines()) == 8 for slide in output["slides"])
-    assert output["sizes"] == [51, 51, 51, 51]
-    assert output["slides"][1].endswith("As in Thy presence\nHumbly I bow.")
-    assert output["slides"][2].endswith("Touch me and heal me,\nSavior divine!")
-
-
-def test_hymn_refrain_is_repeated_after_every_verse():
-    hymn = (
-        "Refrain:\nSing the whole refrain,\nSing it once again.\n\n"
-        "1 This is the first verse,\nWith its second line.\n\n"
-        "2 This is the second verse,\nWith another line."
-    )
-    script = (
-        'import { splitHymnSlideTexts } from "./scripts/generate_grace_presentation.mjs";'
-        f"console.log(JSON.stringify(splitHymnSlideTexts({json.dumps(hymn)})));"
-    )
-    result = subprocess.run(
-        [shutil.which("node"), "--input-type=module", "-e", script],
-        cwd=BASE_DIR,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    slides = json.loads(result.stdout)
-
-    assert len(slides) == 2
-    assert slides[0].startswith("1 This is the first verse")
-    assert slides[1].startswith("2 This is the second verse")
-    assert all(slide.count("Refrain:") == 1 for slide in slides)
-    assert all("Sing the whole refrain,\nSing it once again." in slide for slide in slides)
-    assert all(slide.index("Refrain:") > slide.index("verse") for slide in slides)
-
-
-def test_every_ambassador_refrain_is_present_on_each_generated_hymn_slide():
-    script = """
-import fs from "node:fs";
-import { splitHymnSlideTexts } from "./scripts/generate_grace_presentation.mjs";
+import { splitHymnSlideTexts, splitHymnVerses } from "./scripts/generate_grace_presentation.mjs";
 const library = JSON.parse(fs.readFileSync("static/data/ambassador_hymns.json", "utf8"));
 const results = Object.entries(library)
   .filter(([_number, text]) => /(?:^|\\n)Refrain:/i.test(text))
-  .map(([number, text]) => {
-    const slides = splitHymnSlideTexts(text);
-    return {
-      number,
-      slideCount: slides.length,
-      allRepeatRefrain: slides.every((slide) => slide.includes("Refrain:")),
-    };
-  });
+  .map(([number, text]) => ({
+    number,
+    verses: splitHymnVerses(text).length,
+    refrains: splitHymnSlideTexts(text).filter((text) => text.includes("Refrain:")).length,
+  }));
 console.log(JSON.stringify(results));
 """
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module", "-e", script],
         cwd=BASE_DIR,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=True,
     )
     results = json.loads(result.stdout)
-
     assert results
-    assert all(result["slideCount"] > 0 for result in results)
-    assert all(result["allRepeatRefrain"] for result in results)
+    assert all(item["verses"] > 0 and item["verses"] == item["refrains"] for item in results)
 
 
-def test_generated_hymn_slides_repeat_refrain_and_fit_the_font(sample_blob):
+def test_generated_hymn_slides_separate_refrain_before_shrinking_verses(sample_blob):
     blob = deepcopy(sample_blob)
     blob["weekly"]["large_print"]["opening_hymn_text"] = (
         "Refrain:\nSing the whole refrain,\nSing it once again.\n\n"
-        "1 This is the first verse,\nWith its second line.\n\n"
-        "2 This is the second verse,\nWith another line.\n"
-        "A longer third verse line.\nAnd a final line."
+        "1 First opening verse.\nWith its second line.\n\n"
+        "2 Second opening verse.\n" + "\n".join(["An extra verse line."] * 8) + "\n\n"
+        "3 Third opening verse.\n" + "\n".join(["A dense verse line."] * 15)
     )
-
     pptx = render_grace_presentation(blob)
     archive, _presentation, parts = _ordered_slides(pptx)
     roots = [ET.fromstring(archive.read(part)) for part in parts]
     hymn_slides = [
-        root for root in roots if "Sing the whole refrain" in _shape_text(root, "Title 1")
+        root for root in roots
+        if any(
+            phrase in _shape_text(root, "Title 1")
+            for phrase in ("opening verse", "Sing the whole refrain")
+        )
     ]
 
-    assert len(hymn_slides) == 2
-    assert all(_shape_text(root, "Title 1").count("Refrain:") == 1 for root in hymn_slides)
-    assert all("Sing it once again." in _shape_text(root, "Title 1") for root in hymn_slides)
-    assert all(_shape_font_sizes(root, "Title 1") == {5200} for root in hymn_slides)
-    assert [len(list(root.iter(f"{{{A_NS}}}br"))) for root in hymn_slides] == [5, 7]
+    assert len(hymn_slides) == 5
+    assert ["Refrain:" in _shape_text(root, "Title 1") for root in hymn_slides] == [
+        True, False, True, False, True,
+    ]
+    assert [_shape_font_sizes(root, "Title 1") for root in hymn_slides] == [
+        {4000}, {4000}, {4000}, {2600}, {4000},
+    ]
+    assert [len(list(root.iter(f"{{{A_NS}}}br"))) for root in hymn_slides] == [5, 8, 2, 15, 2]
 
 
 def test_scripture_slides_break_at_punctuation_hide_numbers_and_share_font():

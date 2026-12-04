@@ -76,10 +76,11 @@ The default output contracts are strict:
   two duplex Tabloid sheets in `8|1, 2|7, 6|3, 4|5` logical-page order.
 - Grace PowerPoint: editable 4:3 slides cloned from the supplied service
   examples, including the selected creed, inferred lesson headings, optional
-  baptism and Grace Communion, long-stanza splitting, blank slides, and fade
-  transitions. Each hymn uses the largest common lyric size that fits its
-  fullest slide. Scripture uses 40-point text, with longer readings continuing
-  on another slide. The underlined memory-verse heading also uses 40-point text.
+  baptism and Grace Communion, blank slides, and fade transitions. Hymns use
+  40-point text. A refrain moves to its own slide if it does not fit with the
+  verse at 40 points. A verse that needs more room uses a smaller font to fit
+  on one slide. Scripture and the underlined memory-verse heading use 40-point
+  text, with longer readings continuing on another slide.
 
 The bulletin retains its minimum legible scale. The large-print booklet applies
 one uniform font scale to all full-text worship content and keeps reducing it as

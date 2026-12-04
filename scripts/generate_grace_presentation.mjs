@@ -276,45 +276,6 @@ function hymnSections(value) {
   return { verses, refrain: refrainBlocks.join("\n") };
 }
 
-function splitHymnLines(lines, maxChars, maxLines) {
-  const slides = [];
-  const fittedLines = lines.flatMap((line) => (
-    line.length > maxChars ? splitProse(line, maxChars) : [line]
-  ));
-  let current = [];
-  for (const line of fittedLines) {
-    const candidate = [...current, line].join("\n");
-    if (current.length && (current.length >= maxLines || candidate.length > maxChars)) {
-      slides.push(current);
-      current = [line];
-    } else {
-      current.push(line);
-    }
-  }
-  if (current.length) slides.push(current);
-
-  // Avoid a single-line continuation slide. Moving the prior line forward
-  // preserves the verse wording and usually keeps its final poetic couplet
-  // together. Respect the character limit in the unusual case of two very
-  // long wrapped lines.
-  if (slides.length > 1 && slides.at(-1).length === 1) {
-    const previous = slides.at(-2);
-    const orphan = slides.at(-1);
-    const rebalanced = [previous.at(-1), orphan[0]].join("\n");
-    if (previous.length > 1 && rebalanced.length <= maxChars) {
-      orphan.unshift(previous.pop());
-    }
-  }
-  return slides;
-}
-
-function formatVerseAndRefrain(verseLines, refrainLines, maxTotalLines) {
-  const contentLines = verseLines.length + refrainLines.length;
-  const targetLines = Math.min(maxTotalLines, contentLines + 1);
-  const blankLines = Math.max(1, targetLines - contentLines);
-  return `${verseLines.join("\n")}${"\n".repeat(blankLines + 1)}${refrainLines.join("\n")}`;
-}
-
 // Advance widths of Franklin Gothic Medium, the font in the hymn templates.
 // Values are font units (2048 per em), in order from ASCII space through ~.
 const HYMN_GLYPH_WIDTHS = [
@@ -333,45 +294,73 @@ const HYMN_EM = 2048;
 const HYMN_LINE_HEIGHT = 2322 / HYMN_EM;
 const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
-function hymnWordWidths(word) {
-  return Array.from(word.normalize("NFD").replace(/\p{M}/gu, ""), (character) => (
-    HYMN_GLYPH_WIDTHS[character.codePointAt(0) - 32] ?? HYMN_PUNCTUATION[character] ?? HYMN_EM
+const HYMN_DEFAULT_FONT_SIZE = 40;
+// All hymn boxes are 648 pt wide. Opening and closing boxes are 486 pt tall,
+// while the sermon hymn box is 480 pt tall. Allow for the text-box insets.
+const HYMN_BOX = { widthPoints: 630, heightPoints: 478 };
+const SERMON_HYMN_BOX = { ...HYMN_BOX, heightPoints: 472 };
+
+function hymnLines(text) {
+  return String(text ?? "").split("\n").map((line) => (
+    line.trim().split(/\s+/).filter(Boolean).map((word) => (
+      Array.from(word, (character) => {
+        const base = character.normalize("NFD").replace(/\p{M}/gu, "");
+        const width = base
+          ? HYMN_GLYPH_WIDTHS[base.codePointAt(0) - 32] ?? HYMN_PUNCTUATION[base] ?? HYMN_EM
+          : 0;
+        return { character, width };
+      })
+    ))
   ));
 }
 
-function hymnWrappedLines(words, maxWidth) {
-  let lines = 1;
+function wrapHymnLine(words, maxWidth) {
+  const lines = [];
+  let line = "";
   let used = 0;
-  for (const glyphs of words) {
-    const width = glyphs.reduce((sum, glyph) => sum + glyph, 0);
-    const gap = used ? HYMN_GLYPH_WIDTHS[0] : 0;
-    if (used + gap + width <= maxWidth) {
-      used += gap + width;
-      continue;
+  for (const word of words) {
+    const width = word.reduce((sum, glyph) => sum + glyph.width, 0);
+    const gap = line ? HYMN_GLYPH_WIDTHS[0] : 0;
+    if (line && used + gap + width > maxWidth) {
+      lines.push(line);
+      line = "";
+      used = 0;
     }
-    if (used) lines += 1;
-    used = 0;
-    for (const glyph of glyphs) {
-      if (used && used + glyph > maxWidth) {
-        lines += 1;
+    if (line) {
+      line += " ";
+      used += gap;
+    }
+    for (const glyph of word) {
+      if (line && used + glyph.width > maxWidth) {
+        lines.push(line);
+        line = "";
         used = 0;
       }
-      used += glyph;
+      line += glyph.character;
+      used += glyph.width;
     }
   }
+  lines.push(line);
   return lines;
 }
 
-export function hymnSlideFontSize(value, { widthPoints = 630, heightPoints = 478 } = {}) {
-  const lines = String(value ?? "").split("\n").map((line) => (
-    line.trim().split(/\s+/).filter(Boolean).map(hymnWordWidths)
-  ));
+function wrapHymnLines(lines, size, widthPoints) {
+  const maxWidth = widthPoints * HYMN_EM / size;
+  return lines.flatMap((words) => wrapHymnLine(words, maxWidth));
+}
+
+export function hymnSlideFontSize(text, {
+  widthPoints = HYMN_BOX.widthPoints, heightPoints = HYMN_BOX.heightPoints,
+} = {}) {
+  const lines = hymnLines(text);
   let low = 1;
-  let high = Math.floor(heightPoints / (HYMN_LINE_HEIGHT * lines.length));
+  let high = Math.min(
+    HYMN_DEFAULT_FONT_SIZE,
+    Math.floor(heightPoints / (HYMN_LINE_HEIGHT * lines.length)),
+  );
   while (low < high) {
     const size = Math.ceil((low + high) / 2);
-    const maxWidth = (widthPoints * HYMN_EM) / size;
-    const wrappedCount = lines.reduce((total, words) => total + hymnWrappedLines(words, maxWidth), 0);
+    const wrappedCount = wrapHymnLines(lines, size, widthPoints).length;
     if (wrappedCount * size * HYMN_LINE_HEIGHT <= heightPoints) {
       low = size;
     } else {
@@ -379,6 +368,37 @@ export function hymnSlideFontSize(value, { widthPoints = 630, heightPoints = 478
     }
   }
   return low;
+}
+
+function separateRefrainSlides(refrain, box) {
+  const fontSize = HYMN_DEFAULT_FONT_SIZE;
+  const lines = wrapHymnLines(hymnLines(refrain), fontSize, box.widthPoints);
+  const maxLines = Math.floor(box.heightPoints / (fontSize * HYMN_LINE_HEIGHT));
+  if (lines.length <= maxLines) return [{ text: refrain, fontSize }];
+
+  const slides = [];
+  for (let index = 0; index < lines.length; index += maxLines) {
+    slides.push({ text: lines.slice(index, index + maxLines).join("\n"), fontSize });
+  }
+  return slides;
+}
+
+export function hymnSlides(value, box = HYMN_BOX) {
+  const { verses, refrain } = hymnSections(value);
+  const refrainSlides = refrain ? separateRefrainSlides(refrain, box) : [];
+  return verses.flatMap((verse) => {
+    if (refrain) {
+      const combined = `${verse}\n\n${refrain}`;
+      if (hymnSlideFontSize(combined, box) === HYMN_DEFAULT_FONT_SIZE) {
+        return [{ text: combined, fontSize: HYMN_DEFAULT_FONT_SIZE }];
+      }
+    }
+    return [{ text: verse, fontSize: hymnSlideFontSize(verse, box) }, ...refrainSlides];
+  });
+}
+
+export function splitHymnSlideTexts(value) {
+  return hymnSlides(value).map(({ text }) => text);
 }
 
 export function splitScriptureVerses(value) {
@@ -459,34 +479,6 @@ export function splitScriptureSlideTexts(value, maxGroupChars = 300) {
 
   const fontSize = scriptureSlideFontSize();
   return texts.map((text) => ({ text, fontSize }));
-}
-
-export function splitHymnSlideTexts(value, maxChars = 650, maxLines = 16) {
-  const { verses, refrain } = hymnSections(value);
-  if (!verses.length) return [];
-  const slides = [];
-  if (!refrain) {
-    for (const verse of verses) {
-      const lines = verse.split("\n").map((line) => line.trim()).filter(Boolean);
-      for (const chunk of splitHymnLines(lines, maxChars, maxLines)) {
-        slides.push(chunk.join("\n"));
-      }
-    }
-    return slides;
-  }
-
-  const refrainLines = refrain.split("\n").map((line) => line.trim()).filter(Boolean);
-  const maxTotalLines = Math.max(maxLines, 14);
-  const maxTotalChars = Math.max(maxChars, 520);
-  const maxVerseLines = Math.max(1, maxTotalLines - refrainLines.length - 1);
-  const maxVerseChars = Math.max(80, maxTotalChars - refrain.length - 2);
-  for (const verse of verses) {
-    const lines = verse.split("\n").map((line) => line.trim()).filter(Boolean);
-    for (const chunk of splitHymnLines(lines, maxVerseChars, maxVerseLines)) {
-      slides.push(formatVerseAndRefrain(chunk, refrainLines, maxTotalLines));
-    }
-  }
-  return slides;
 }
 
 function replaceLiteral(search, replacement) {
@@ -608,26 +600,12 @@ function setHymnLyrics(element, text, fontSize) {
   setFontSize(fontSize)(element);
 }
 
-function addHymnVerses(presentation, text, sourceSlide) {
-  const verses = splitHymnSlideTexts(text);
-  if (!verses.length) throw new Error("Each Grace hymn needs at least one verse for the PowerPoint.");
-  let fontSize;
-  for (const verse of verses) {
+function addHymnVerses(presentation, text, sourceSlide, box) {
+  const slides = hymnSlides(text, box);
+  if (!slides.length) throw new Error("Each Grace hymn needs at least one verse for the PowerPoint.");
+  for (const { text: lyrics, fontSize } of slides) {
     addSlide(presentation, sourceSlide, (slide) => slide.modifyElement("Title 1", [
-      (element) => {
-        const shapeProperties = element.getElementsByTagName("p:spPr").item(0);
-        const extent = shapeProperties.getElementsByTagName("a:ext").item(0);
-        // Convert EMUs to points and leave room for the text-box insets.
-        const width = Number(extent.getAttribute("cx")) / 12700 - 18;
-        const height = Number(extent.getAttribute("cy")) / 12700 - 8;
-        fontSize ??= verses.reduce(
-          (smallest, lyrics) => Math.min(smallest, hymnSlideFontSize(lyrics, {
-            widthPoints: width, heightPoints: height,
-          })),
-          Infinity,
-        );
-        setHymnLyrics(element, verse, fontSize);
-      },
+      (element) => setHymnLyrics(element, lyrics, fontSize),
     ]));
   }
 }
@@ -807,7 +785,7 @@ export async function generatePresentation(blob, outputPath) {
     "#154",
     "Jesus Shall Reign",
   );
-  addHymnVerses(presentation, largePrint.sermon_hymn_text, template.sermonHymnVerse);
+  addHymnVerses(presentation, largePrint.sermon_hymn_text, template.sermonHymnVerse, SERMON_HYMN_BOX);
   addSlide(presentation, template.preSermonBlank);
   addSlide(
     presentation,
