@@ -315,31 +315,70 @@ function formatVerseAndRefrain(verseLines, refrainLines, maxTotalLines) {
   return `${verseLines.join("\n")}${"\n".repeat(blankLines + 1)}${refrainLines.join("\n")}`;
 }
 
-export function hymnSlideFontSize(value) {
-  // The hymn placeholder is 9 x 6.75 inches. Allow for its margins
-  // and estimate word wrapping before reducing the preferred 40 pt size.
-  const lines = String(value ?? "").split("\n");
-  const widthPoints = 630;
-  const heightPoints = 472;
-  for (const fontSize of [40, 36, 32, 28, 26]) {
-    const charsPerLine = Math.floor(widthPoints / (fontSize * 0.48));
-    const wrappedLines = lines.reduce((total, line) => {
-      let count = 1;
-      let used = 0;
-      for (const word of line.trim().split(/\s+/).filter(Boolean)) {
-        if (used && used + 1 + word.length > charsPerLine) {
-          count += 1;
-          used = 0;
-        }
-        const length = word.length;
-        count += Math.floor((length - 1) / charsPerLine);
-        used = (used ? used + 1 : 0) + ((length - 1) % charsPerLine) + 1;
+// Advance widths of Franklin Gothic Medium, the font in the hymn templates.
+// Values are font units (2048 per em), in order from ASCII space through ~.
+const HYMN_GLYPH_WIDTHS = [
+  512, 564, 775, 1201, 1201, 1580, 1468, 438, 601, 601, 1201, 1201, 493, 493, 493, 981,
+  1201, 1201, 1201, 1201, 1201, 1201, 1201, 1201, 1201, 1201, 493, 493, 1201, 1201, 1201, 1027,
+  1469, 1235, 1244, 1186, 1341, 1099, 1040, 1315, 1313, 546, 761, 1257, 1021, 1640, 1331, 1318,
+  1227, 1318, 1316, 1170, 990, 1218, 1107, 1809, 1160, 1113, 1091, 601, 981, 601, 1024, 1024,
+  1024, 1107, 1103, 954, 1103, 1074, 647, 1061, 1110, 501, 501, 1090, 501, 1782, 1109, 1083,
+  1103, 1109, 679, 930, 660, 1105, 910, 1427, 904, 905, 857, 601, 1024, 601, 1201,
+];
+const HYMN_PUNCTUATION = {
+  "‘": 494, "’": 494, "“": 768, "”": 768, "–": 1200, "—": 1366, "…": 1517,
+};
+const HYMN_EM = 2048;
+// The font's ascender and descender together, as a fraction of one em.
+const HYMN_LINE_HEIGHT = 2322 / HYMN_EM;
+const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+function hymnWordWidths(word) {
+  return Array.from(word.normalize("NFD").replace(/\p{M}/gu, ""), (character) => (
+    HYMN_GLYPH_WIDTHS[character.codePointAt(0) - 32] ?? HYMN_PUNCTUATION[character] ?? HYMN_EM
+  ));
+}
+
+function hymnWrappedLines(words, maxWidth) {
+  let lines = 1;
+  let used = 0;
+  for (const glyphs of words) {
+    const width = glyphs.reduce((sum, glyph) => sum + glyph, 0);
+    const gap = used ? HYMN_GLYPH_WIDTHS[0] : 0;
+    if (used + gap + width <= maxWidth) {
+      used += gap + width;
+      continue;
+    }
+    if (used) lines += 1;
+    used = 0;
+    for (const glyph of glyphs) {
+      if (used && used + glyph > maxWidth) {
+        lines += 1;
+        used = 0;
       }
-      return total + count;
-    }, 0);
-    if (wrappedLines * fontSize * 1.2 <= heightPoints) return fontSize;
+      used += glyph;
+    }
   }
-  return 26;
+  return lines;
+}
+
+export function hymnSlideFontSize(value, { widthPoints = 630, heightPoints = 478 } = {}) {
+  const lines = String(value ?? "").split("\n").map((line) => (
+    line.trim().split(/\s+/).filter(Boolean).map(hymnWordWidths)
+  ));
+  let low = 1;
+  let high = Math.floor(heightPoints / (HYMN_LINE_HEIGHT * lines.length));
+  while (low < high) {
+    const size = Math.ceil((low + high) / 2);
+    const maxWidth = (widthPoints * HYMN_EM) / size;
+    const wrappedCount = lines.reduce((total, words) => total + hymnWrappedLines(words, maxWidth), 0);
+    if (wrappedCount * size * HYMN_LINE_HEIGHT <= heightPoints) {
+      low = size;
+    } else {
+      high = size - 1;
+    }
+  }
+  return low;
 }
 
 export function splitScriptureVerses(value) {
@@ -548,15 +587,48 @@ function addHymnTitle(
   }
 }
 
+function setHymnLyrics(element, text, fontSize) {
+  const [first, ...rest] = text.split("\n");
+  modify.setText(first)(element);
+  const paragraph = element.getElementsByTagName("a:p").item(0);
+  const run = paragraph.getElementsByTagName("a:r").item(0);
+  const end = paragraph.getElementsByTagName("a:endParaRPr").item(0);
+  const oldBreaks = Array.from(paragraph.getElementsByTagName("a:br"));
+  for (const lineBreak of oldBreaks) paragraph.removeChild(lineBreak);
+  for (const line of rest) {
+    const lineBreak = element.ownerDocument.createElementNS(DRAWING_NS, "a:br");
+    lineBreak.appendChild(run.getElementsByTagName("a:rPr").item(0).cloneNode(true));
+    paragraph.insertBefore(lineBreak, end);
+    if (line) {
+      const nextRun = run.cloneNode(true);
+      nextRun.getElementsByTagName("a:t").item(0).textContent = line;
+      paragraph.insertBefore(nextRun, end);
+    }
+  }
+  setFontSize(fontSize)(element);
+}
+
 function addHymnVerses(presentation, text, sourceSlide) {
   const verses = splitHymnSlideTexts(text);
   if (!verses.length) throw new Error("Each Grace hymn needs at least one verse for the PowerPoint.");
+  let fontSize;
   for (const verse of verses) {
-    addSlide(
-      presentation,
-      sourceSlide,
-      setElementTextAndFont("Title 1", verse, hymnSlideFontSize(verse)),
-    );
+    addSlide(presentation, sourceSlide, (slide) => slide.modifyElement("Title 1", [
+      (element) => {
+        const shapeProperties = element.getElementsByTagName("p:spPr").item(0);
+        const extent = shapeProperties.getElementsByTagName("a:ext").item(0);
+        // Convert EMUs to points and leave room for the text-box insets.
+        const width = Number(extent.getAttribute("cx")) / 12700 - 18;
+        const height = Number(extent.getAttribute("cy")) / 12700 - 8;
+        fontSize ??= verses.reduce(
+          (smallest, lyrics) => Math.min(smallest, hymnSlideFontSize(lyrics, {
+            widthPoints: width, heightPoints: height,
+          })),
+          Infinity,
+        );
+        setHymnLyrics(element, verse, fontSize);
+      },
+    ]));
   }
 }
 
@@ -673,7 +745,15 @@ export async function generatePresentation(blob, outputPath) {
       presentation,
       COMMON.memoryBody,
       composeCallbacks(
-        replaceElementText("Title 1", [["Haggai 1:5", memoryReference]]),
+        (slide) => slide.modifyElement("Title 1", [
+          replaceLiteral("Haggai 1:5", memoryReference),
+          setFontSize(chunk.fontSize),
+          (element) => {
+            for (const properties of element.getElementsByTagName("a:rPr")) {
+              properties.setAttribute("b", "0");
+            }
+          },
+        ]),
         (slide) => slide.modifyElement("Content Placeholder 2", [
           replaceLiteral(
             "Now, therefore, thus says the Lord of hosts: Consider your ways. ",

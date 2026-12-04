@@ -141,6 +141,14 @@ def test_combined_athanasian_baptism_and_communion_deck(sample_blob):
     assert "7casting" not in memory_body
     memory_root = next(root for root in roots if "Humble yourselves" in _normalized_slide_text(root))
     assert _shape_font_sizes(memory_root, "Content Placeholder 2") == {4000}
+    assert _shape_font_sizes(memory_root, "Title 1") == {4000}
+    heading_runs = [run for run in memory_root.iter(f"{{{A_NS}}}rPr") if run.get("u") == "sng"]
+    assert len(heading_runs) == 2
+    assert all(run.get("b") == "0" for run in heading_runs)
+    assert {
+        run.find(f"{{{A_NS}}}latin").get("typeface")
+        for run in memory_root.iter(f"{{{A_NS}}}rPr")
+    } == {"Franklin Gothic Medium"}
     assert "New Testament Lesson: Acts 2:14a, 22-36" in joined
     assert "Gospel Lesson: Matthew 28:16-20" in joined
     assert "Special Music and Offering" in joined
@@ -329,7 +337,7 @@ def test_long_hymn_stanzas_are_split_without_losing_text():
         'import { hymnSlideFontSize, splitHymnSlideTexts } '
         'from "./scripts/generate_grace_presentation.mjs";'
         f"const chunks = splitHymnSlideTexts({json.dumps(stanza)});"
-        "console.log(JSON.stringify({ chunks, sizes: chunks.map(hymnSlideFontSize) }));"
+        "console.log(JSON.stringify({ chunks, sizes: chunks.map(text => hymnSlideFontSize(text)) }));"
     )
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module", "-e", script],
@@ -351,12 +359,14 @@ def test_long_hymn_stanzas_are_split_without_losing_text():
 @pytest.mark.parametrize(
     ("text", "expected_size"),
     [
-        ("\n".join(["A short hymn line."] * 9), 40),
-        ("\n".join(["A short hymn line."] * 10), 36),
+        ("\n".join(["A short hymn line."] * 9), 46),
+        ("\n".join(["A short hymn line."] * 10), 42),
         ("\n".join(["A long hymn line with many words that must wrap across the slide."] * 8), 26),
+        ("\n".join(["i" * 40] * 4), 64),
+        ("\n".join(["W" * 40] * 4), 35),
     ],
 )
-def test_hymn_font_shrinks_only_when_wrapped_lines_exceed_slide(text, expected_size):
+def test_hymn_font_uses_the_largest_size_that_fits_wrapped_lines(text, expected_size):
     script = (
         'import { hymnSlideFontSize } '
         'from "./scripts/generate_grace_presentation.mjs";'
@@ -381,7 +391,7 @@ def test_readable_hymn_stanza_stays_on_one_slide():
         'import { hymnSlideFontSize, splitHymnSlideTexts } '
         'from "./scripts/generate_grace_presentation.mjs";'
         f"const slides = splitHymnSlideTexts({json.dumps(stanza)});"
-        "console.log(JSON.stringify({ slides, sizes: slides.map(hymnSlideFontSize) }));"
+        "console.log(JSON.stringify({ slides, sizes: slides.map(text => hymnSlideFontSize(text)) }));"
     )
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module", "-e", script],
@@ -423,7 +433,7 @@ import fs from "node:fs";
 import { hymnSlideFontSize, splitHymnSlideTexts } from "./scripts/generate_grace_presentation.mjs";
 const library = JSON.parse(fs.readFileSync("static/data/ambassador_hymns.json", "utf8"));
 const slides = splitHymnSlideTexts(library["460"]);
-console.log(JSON.stringify({ slides, sizes: slides.map(hymnSlideFontSize) }));
+console.log(JSON.stringify({ slides, sizes: slides.map(text => hymnSlideFontSize(text)) }));
 """
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module", "-e", script],
@@ -437,7 +447,7 @@ console.log(JSON.stringify({ slides, sizes: slides.map(hymnSlideFontSize) }));
 
     assert len(output["slides"]) == 4
     assert all(len(slide.splitlines()) == 8 for slide in output["slides"])
-    assert output["sizes"] == [40, 40, 40, 40]
+    assert output["sizes"] == [51, 51, 51, 51]
     assert output["slides"][1].endswith("As in Thy presence\nHumbly I bow.")
     assert output["slides"][2].endswith("Touch me and heal me,\nSavior divine!")
 
@@ -507,7 +517,8 @@ def test_generated_hymn_slides_repeat_refrain_and_fit_the_font(sample_blob):
     blob["weekly"]["large_print"]["opening_hymn_text"] = (
         "Refrain:\nSing the whole refrain,\nSing it once again.\n\n"
         "1 This is the first verse,\nWith its second line.\n\n"
-        "2 This is the second verse,\nWith another line."
+        "2 This is the second verse,\nWith another line.\n"
+        "A longer third verse line.\nAnd a final line."
     )
 
     pptx = render_grace_presentation(blob)
@@ -520,7 +531,8 @@ def test_generated_hymn_slides_repeat_refrain_and_fit_the_font(sample_blob):
     assert len(hymn_slides) == 2
     assert all(_shape_text(root, "Title 1").count("Refrain:") == 1 for root in hymn_slides)
     assert all("Sing it once again." in _shape_text(root, "Title 1") for root in hymn_slides)
-    assert all(_shape_font_sizes(root, "Title 1") == {4000} for root in hymn_slides)
+    assert all(_shape_font_sizes(root, "Title 1") == {5200} for root in hymn_slides)
+    assert [len(list(root.iter(f"{{{A_NS}}}br"))) for root in hymn_slides] == [5, 7]
 
 
 def test_scripture_slides_break_at_punctuation_hide_numbers_and_share_font():
