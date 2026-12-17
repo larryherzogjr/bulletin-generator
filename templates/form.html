@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Edit week — Bulletin Generator</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% include 'grace/portal-assets.html' %}
 </head>
-<body>
-<main class="wrap editor-wrap">
-  <header class="topbar">
+<body class="gf">
+{% set active_tool = 'bulletin-generator' %}
+{% include 'grace/portal.html' %}
+<main id="gf-main" class="gf-page wrap editor-wrap">
+  <header class="topbar gf-title">
     <a class="back" href="{{ url_for('index') }}">&larr; All weeks</a>
     <h1 id="page-title">{{ week.label or "New week" }}</h1>
 

@@ -396,3 +396,77 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .row-actions { align-items: stretch; }
   .row-actions .btn { min-height: 2.75rem; text-align: center; }
 }
+
+/* The page and section navigation stay on paper. Only work surfaces go dark. */
+.gf { --bg: var(--gf-paper); --muted: var(--gf-muted); --ink: var(--gf-navy); }
+.gf .wrap { padding-bottom: 9rem; max-width: 1060px; }
+.gf .topbar h1 { flex: 1 1 auto; }
+.gf .topbar .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gf .topbar .primary { background: var(--gf-blue); border-color: var(--gf-blue); }
+.gf .topbar .primary:hover { background: var(--gf-navy); }
+.gf .card, .gf .sticky-bar {
+  color-scheme: dark; accent-color: var(--gf-gold);
+  --ink: var(--gf-text); --card: var(--gf-panel); --muted: var(--gf-sub);
+  --line: var(--gf-line); --blue: var(--gf-gold); --blue-dk: var(--gf-gold);
+  --ok: var(--gf-green); --danger: var(--gf-red);
+  background: var(--card); color: var(--ink);
+}
+.gf .card { border-radius: 12px; }
+.gf .card h2 { font-size: 1.1rem; }
+.gf .card-head { margin-bottom: 0; }
+.gf .card-head h2 { margin-bottom: 14px; }
+.gf .week-row { padding-block: 14px; }
+.gf .week-row:last-child { padding-bottom: 0; }
+.gf .week-row:first-child { border-top: 1px solid var(--line); }
+.gf .week-row.is-protected { background: transparent; }
+.gf .week-label, .gf .topbar { overflow-wrap: anywhere; }
+.gf .featured { padding: 21px 18px; margin-bottom: 22px; box-shadow: inset 0 3px var(--gf-gold); }
+.gf .featured .week-row { border: none; padding: 0; box-shadow: none; background: none; }
+.gf .featured .week-date { font: 500 24px/1.25 Georgia, serif; }
+.gf .week-badge { background: #e1bf701a; font: 600 12px system-ui, sans-serif; }
+.gf .week-menu-panel { background: var(--card); box-shadow: 0 6px 18px #0004; }
+.gf .week-menu-panel .btn { width: 100%; }
+.gf :is(.card,.sticky-bar) :is(.btn,.drag-handle,.format-button) {
+  background: var(--gf-button); color: var(--ink); border-color: var(--line);
+  font-weight: 550; border-radius: 7px;
+}
+.gf :is(.card,.sticky-bar) :is(.btn,.drag-handle,.format-button):hover { border-color: var(--blue); }
+.gf :is(.card,.sticky-bar) .btn.primary, .gf .featured .row-actions > a:first-child {
+  background: var(--blue); border-color: var(--blue); color: #211e17;
+}
+.gf .btn.danger { color: var(--danger); }
+.gf :is(.event-day,.ann-row,.prayer-cat,.content-panel,.optional) { background: #ffffff05; }
+.gf .card :is(input:not([type=radio],[type=checkbox]),textarea,select,.scripture-preview) {
+  background: var(--gf-field); color: var(--ink); border: 1px solid var(--line); min-width: 0;
+}
+.gf .card textarea[readonly] { color: var(--muted); }
+.gf .card :is(.formatting-note,.reordering-note,.duplex-callout) {
+  background: #e1bf7012; color: var(--ink); border-color: #e1bf7055;
+}
+.gf .card code { background: var(--gf-field); }
+.gf .sticky-bar { left: var(--gf-rail); }
+.gf .sticky-bar-inner { max-width: 990px; }
+.gf .section-nav { background: var(--gf-paper); }
+.gf :is(.hymn-row,.opt-body,.row-actions,.gen-actions,.sticky-bar-inner) { flex-wrap: wrap; }
+.gf .grid > *, .gf .gen-card, .gf .row > *, .gf .hymn-row > * { min-width: 0; }
+.gf .gen-card .btn { overflow-wrap: anywhere; }
+.gf .sticky-bar #go-generate { max-width: 100%; }
+@container (max-width: 680px) {
+  .gf .grid.two, .gf .grid.three, .gf .gen-grid { grid-template-columns: minmax(0,1fr); }
+  .gf .hymn-content, .gf .hymn-lookup-status { margin-left: 0; }
+  .gf .hymn-row .hymn-label { flex-basis: 100%; }
+  .gf .week-row { flex-direction: column; align-items: start; gap: 12px; }
+  .gf .row-actions { display: flex; align-items: stretch; width: auto; }
+  .gf .week-menu { margin-left: 0; }
+  .gf .week-menu-panel { right: 0; width: min(200px, 70cqw); }
+  .gf .duplex-note { display: none; }
+  .gf .section-nav { margin-inline: 0; padding-inline: 0; }
+}
+@container (max-width: 600px) {
+  .gf .section-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; }
+  .gf .section-nav a { text-align: center; font-size: .81rem; padding: 9px 0; }
+  .gf .editor-section { scroll-margin-top: 7.5rem; }
+  .gf .top-option { flex-wrap: wrap; }
+  .gf .top-option .hint { flex-basis: 100%; }
+  .gf .week-menu-panel { width: min(182px, 65cqw); }
+}

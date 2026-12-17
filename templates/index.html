@@ -5,31 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bulletin Generator</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% include 'grace/portal-assets.html' %}
 </head>
-<body>
-<main class="wrap">
-  <header class="topbar">
+<body class="gf">
+{% set active_tool = 'bulletin-generator' %}
+{% include 'grace/portal.html' %}
+<main id="gf-main" class="gf-page wrap">
+  <header class="topbar gf-title">
     <h1>Grace &amp; Zion Bulletin</h1>
+    <div class="actions">
+      <form method="post" action="{{ url_for('new_week') }}">
+        <button class="btn primary" type="submit">+ New week</button>
+      </form>
+      {% if not weeks %}
+      <form method="post" action="{{ url_for('new_from_sample') }}">
+        <button class="btn" type="submit">Start from sample</button>
+      </form>
+      {% endif %}
+    </div>
   </header>
 
-  <section class="card">
-    <div class="card-head">
-      <div><h2>Service weeks</h2><p class="section-note">Newest service dates first · undated drafts stay at the top</p></div>
-      <div class="actions">
-        <form method="post" action="{{ url_for('new_week') }}">
-          <button class="btn primary" type="submit">+ New week</button>
-        </form>
-        {% if not weeks %}
-        <form method="post" action="{{ url_for('new_from_sample') }}">
-          <button class="btn" type="submit">Start from sample</button>
-        </form>
-        {% endif %}
-      </div>
-    </div>
-
-    {% if weeks %}
-    <ul class="week-list">
-      {% for w in weeks %}
+  {% macro week_row(w) %}
       <li class="week-row{% if w.protected %} is-protected{% endif %}"{% if w.service_date == upcoming_sunday %} data-upcoming="true"{% endif %}>
         <a class="week-label" href="{{ url_for('edit_week', week_id=w.id) }}">
           <span class="week-date">{{ w.date_label or "Undated draft" }}{% if w.service_date == upcoming_sunday %}<span class="week-badge">Upcoming Sunday</span>{% endif %}</span>
@@ -37,36 +33,53 @@
         </a>
 
         <div class="row-actions">
-          <a class="btn small" href="{{ url_for('edit_week', week_id=w.id) }}">Edit</a>
-          <a class="btn small" href="{{ url_for('generate', week_id=w.id) }}">Preview &amp; download</a>
-          <form method="post" action="{{ url_for('clone', week_id=w.id) }}">
-            <button class="btn small" type="submit">Clone</button>
-          </form>
+          <a class="btn small" href="{{ url_for('edit_week', week_id=w.id) }}">{{ 'Edit week' if w.service_date == upcoming_sunday else 'Edit' }}</a>
+          <a class="btn small" href="{{ url_for('generate', week_id=w.id) }}" aria-label="Preview and download">Preview</a>
           <details class="week-menu">
-            <summary class="btn small" aria-label="More actions for {{ w.label or 'Untitled week' }}">More <span aria-hidden="true">⋯</span></summary>
+            <summary class="btn small" aria-label="More actions for {{ w.label or 'Untitled week' }}"><span aria-hidden="true">•••</span></summary>
             <div class="week-menu-panel">
+              <form method="post" action="{{ url_for('clone', week_id=w.id) }}">
+                <button class="btn small" type="submit">Clone</button>
+              </form>
               <span class="week-meta">Updated {{ w.updated_at[:10] }}</span>
-        <label class="protect-week" title="Protected weeks cannot be deleted manually or by automatic cleanup">
-          <input type="checkbox" class="protect-week-checkbox"
-                 data-protect-url="{{ url_for('set_protection', week_id=w.id) }}"
-                 aria-label="Protect {{ w.label or 'Untitled week' }} from deletion"
-                 {% if w.protected %}checked{% endif %}>
-          <span>Protect from deletion</span>
-        </label>
-          <form class="confirm-delete" method="post" action="{{ url_for('delete', week_id=w.id) }}">
-            <button class="btn small danger" type="submit"
-                    {% if w.protected %}disabled title="Turn off protection before deleting"{% endif %}>Delete</button>
-          </form>
+              <label class="protect-week" title="Protected weeks cannot be deleted manually or by automatic cleanup">
+                <input type="checkbox" class="protect-week-checkbox"
+                       data-protect-url="{{ url_for('set_protection', week_id=w.id) }}"
+                       aria-label="Protect {{ w.label or 'Untitled week' }} from deletion"
+                       {% if w.protected %}checked{% endif %}>
+                <span>Protect from deletion</span>
+              </label>
+              <form class="confirm-delete" method="post" action="{{ url_for('delete', week_id=w.id) }}">
+                <button class="btn small danger" type="submit"
+                        {% if w.protected %}disabled title="Turn off protection before deleting"{% endif %}>Delete</button>
+              </form>
             </div>
           </details>
         </div>
       </li>
+  {% endmacro %}
+  {% set upcoming = weeks | selectattr('service_date', 'equalto', upcoming_sunday) | list %}
+  {% set others = weeks | rejectattr('service_date', 'equalto', upcoming_sunday) | list %}
+  {% for w in upcoming %}
+  <ul class="week-list card featured">{{ week_row(w) }}</ul>
+  {% endfor %}
+  {% if others or not weeks %}
+  <section class="card">
+    <div class="card-head">
+      <h2>{{ "Other service weeks" if upcoming else "Service weeks" }}</h2>
+    </div>
+
+    {% if weeks %}
+    <ul class="week-list">
+      {% for w in others %}
+      {{ week_row(w) }}
       {% endfor %}
     </ul>
     {% else %}
     <p class="empty">No weeks yet. Create one to get started.</p>
     {% endif %}
   </section>
+  {% endif %}
 </main>
 <script src="{{ url_for('static', filename='index.js') }}"></script>
 </body>

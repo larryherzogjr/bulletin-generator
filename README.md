@@ -177,3 +177,10 @@ Gunicorn keeps its `0.0.0.0:8000` bind so direct LAN access continues to work.
 
 See `DEPLOY.md` for installation, automated backup/preflight/rollback behavior,
 and recovery commands. `SPEC.md` records the print and product decisions.
+
+### Portal presentation
+
+The shared Grace Free shell is vendored in `templates/grace/` and
+`static/grace/`. Update these copies from the sibling `grace-free-ui`
+repository with `python3 sync.py` during development. The live app uses
+its own files. PDF, print and presentation templates remain separate.

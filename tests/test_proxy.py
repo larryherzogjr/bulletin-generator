@@ -54,3 +54,13 @@ def test_direct_access_does_not_trust_forwarded_prefix_or_host(client):
     assert b'action="/weeks/new"' in response.data
     assert b"/attacker" not in response.data
     assert client.get("/bulletin-other/").status_code == 404
+
+
+@pytest.mark.parametrize("prefix", ["", "/bulletin"])
+def test_portal_assets_use_active_mount(client, prefix):
+    html = client.get(prefix + "/").get_data(as_text=True)
+    assert 'data-gf-tool="bulletin-generator"' in html
+    for asset in ("portal.css", "navigation.js", "emblem.png"):
+        path = prefix + "/static/grace/" + asset
+        assert f'"{path}"' in html
+        assert client.get(path).status_code == 200
