@@ -397,7 +397,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .row-actions .btn { min-height: 2.75rem; text-align: center; }
 }
 
-/* The page and section navigation stay on paper. Only work surfaces go dark. */
+/* Light work panels and a fixed save bar inside the Portal. */
 .gf { --bg: var(--gf-paper); --muted: var(--gf-muted); --ink: var(--gf-navy); }
 .gf .wrap { padding-bottom: 9rem; max-width: 1060px; }
 .gf .topbar h1 { flex: 1 1 auto; }
@@ -405,13 +405,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .gf .topbar .primary { background: var(--gf-blue); border-color: var(--gf-blue); }
 .gf .topbar .primary:hover { background: var(--gf-navy); }
 .gf .card, .gf .sticky-bar {
-  color-scheme: dark; accent-color: var(--gf-gold);
+  accent-color: var(--gf-blue);
   --ink: var(--gf-text); --card: var(--gf-panel); --muted: var(--gf-sub);
-  --line: var(--gf-line); --blue: var(--gf-gold); --blue-dk: var(--gf-gold);
+  --line: var(--gf-line); --blue: var(--gf-blue); --blue-dk: var(--gf-navy);
   --ok: var(--gf-green); --danger: var(--gf-red);
   background: var(--card); color: var(--ink);
 }
-.gf .card { border-radius: 12px; }
+.gf .card { border-radius: 12px; box-shadow: var(--gf-shadow); }
 .gf .card h2 { font-size: 1.1rem; }
 .gf .card-head { margin-bottom: 0; }
 .gf .card-head h2 { margin-bottom: 14px; }
@@ -420,11 +420,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .gf .week-row:first-child { border-top: 1px solid var(--line); }
 .gf .week-row.is-protected { background: transparent; }
 .gf .week-label, .gf .topbar { overflow-wrap: anywhere; }
-.gf .featured { padding: 21px 18px; margin-bottom: 22px; box-shadow: inset 0 3px var(--gf-gold); }
+.gf .featured { padding: 21px 18px; margin-bottom: 22px; box-shadow: inset 0 3px var(--gf-gold), var(--gf-shadow); }
 .gf .featured .week-row { border: none; padding: 0; box-shadow: none; background: none; }
 .gf .featured .week-date { font: 500 24px/1.25 Georgia, serif; }
-.gf .week-badge { background: #e1bf701a; font: 600 12px system-ui, sans-serif; }
-.gf .week-menu-panel { background: var(--card); box-shadow: 0 6px 18px #0004; }
+.gf .week-badge { background: #f9efd6; color: var(--gf-ochre); font: 600 12px system-ui, sans-serif; }
+.gf .week-menu-panel { background: var(--card); box-shadow: 0 6px 18px #14283f24; }
 .gf .week-menu-panel .btn { width: 100%; }
 .gf :is(.card,.sticky-bar) :is(.btn,.drag-handle,.format-button) {
   background: var(--gf-button); color: var(--ink); border-color: var(--line);
@@ -432,16 +432,19 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 .gf :is(.card,.sticky-bar) :is(.btn,.drag-handle,.format-button):hover { border-color: var(--blue); }
 .gf :is(.card,.sticky-bar) .btn.primary, .gf .featured .row-actions > a:first-child {
-  background: var(--blue); border-color: var(--blue); color: #211e17;
+  background: var(--blue); border-color: var(--blue); color: var(--gf-on-blue);
 }
-.gf .btn.danger { color: var(--danger); }
-.gf :is(.event-day,.ann-row,.prayer-cat,.content-panel,.optional) { background: #ffffff05; }
+.gf :is(.card,.sticky-bar) .btn.primary:hover, .gf .featured .row-actions > a:first-child:hover {
+  background: var(--gf-navy);
+}
+.gf .card .btn.danger { color: var(--danger); border-color: #e3c3c3; }
+.gf :is(.event-day,.ann-row,.prayer-cat,.content-panel,.optional) { background: #fbfcfd; }
 .gf .card :is(input:not([type=radio],[type=checkbox]),textarea,select,.scripture-preview) {
-  background: var(--gf-field); color: var(--ink); border: 1px solid var(--line); min-width: 0;
+  background: var(--gf-field); color: var(--ink); border: 1px solid var(--gf-input-line); min-width: 0;
 }
 .gf .card textarea[readonly] { color: var(--muted); }
 .gf .card :is(.formatting-note,.reordering-note,.duplex-callout) {
-  background: #e1bf7012; color: var(--ink); border-color: #e1bf7055;
+  background: #fff8e7; color: var(--ink); border-color: #e8d39e;
 }
 .gf .card code { background: var(--gf-field); }
 .gf .sticky-bar { left: var(--gf-rail); }
